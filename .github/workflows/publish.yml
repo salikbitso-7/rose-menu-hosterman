@@ -1,0 +1,49 @@
+name: Refresh ROSE public menu
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */2 * * *'
+
+concurrency:
+  group: rose-hosterman-publication
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.event.repository.fork == false && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: public-menu
+          path: live
+      - name: Validate and prepare public files
+        run: |
+          node --version
+          node exporter.mjs public-mirror-cloud --previous=live --asset-root=live/assets \
+            --template=template.html --calendar-bundle=calendar.js --refresh-if-needed
+      - name: Publish validated files to the deployment branch
+        run: |
+          staged=qa/production/public-mirror-cloud
+          if [[ ! -d "$staged" ]]; then
+            exit 0
+          fi
+          rsync -a --delete --exclude=.git "$staged/" live/
+          cd live
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --all
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m 'Publish verified ROSE menu'
+          git push origin HEAD:public-menu
