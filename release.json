@@ -1,13 +1,13 @@
 {
   "revision": 10,
-  "savedAt": 1796424223805,
-  "version": "10-c922ed2f1b27",
+  "savedAt": 1796425605262,
+  "version": "10-37cf361cb4bc",
   "categories": 17,
   "products": 149,
-  "sha256": "c922ed2f1b2787406911f198fff28eb737df39e5d805df235fa8b1e68e71ffd7",
+  "sha256": "37cf361cb4bc13835327502daf222be88e928d07ce09df9b5f83bb1e347393c2",
   "sourceSha256": "47e3da558414cb6a6301a0a65050dcd7c473ec6c1b2c9115867c936ca484c47a",
-  "verifiedAt": 1796424223805,
-  "validUntil": 1796683423805,
+  "verifiedAt": 1796425605262,
+  "validUntil": 1796684805262,
   "syncStatus": "verified",
   "mediaLocalized": 3,
   "mediaSubstituted": 0
