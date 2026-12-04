@@ -29,8 +29,12 @@ jobs:
       - name: Validate and prepare public files
         run: |
           node --version
+          refresh=()
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            refresh+=(--refresh-if-needed)
+          fi
           node exporter.mjs public-mirror-cloud --previous=live --asset-root=live/assets \
-            --template=template.html --calendar-bundle=calendar.js --refresh-if-needed
+            --template=template.html --calendar-bundle=calendar.js "${refresh[@]}"
       - name: Publish validated files to the deployment branch
         run: |
           staged=qa/production/public-mirror-cloud
