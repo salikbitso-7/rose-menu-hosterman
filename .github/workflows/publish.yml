@@ -27,6 +27,8 @@ jobs:
           ref: public-menu
           path: live
       - name: Validate and prepare public files
+        id: prepare
+        continue-on-error: true
         run: |
           node --version
           refresh=()
@@ -36,6 +38,7 @@ jobs:
           node exporter.mjs public-mirror-cloud --previous=live --asset-root=live/assets \
             --template=template.html --calendar-bundle=calendar.js "${refresh[@]}"
       - name: Publish validated files to the deployment branch
+        if: steps.prepare.outcome == 'success'
         run: |
           staged=qa/production/public-mirror-cloud
           if [[ ! -d "$staged" ]]; then
@@ -51,3 +54,24 @@ jobs:
           fi
           git commit -m 'Publish verified ROSE menu'
           git push origin HEAD:public-menu
+      - name: Keep the previous menu and report validation failure
+        if: steps.prepare.outcome == 'failure'
+        working-directory: live
+        run: |
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const release = JSON.parse(readFileSync("release.json", "utf8"));
+            if (release.syncStatus !== "failed") {
+              release.syncStatus = "failed";
+              writeFileSync("release.json", JSON.stringify(release, null, 2) + "\n");
+            }
+          '
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add release.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Record ROSE menu synchronization failure'
+            git push origin HEAD:public-menu
+          fi
+          echo 'Synchronization failed. The last verified menu and media are still published.'
+          exit 1

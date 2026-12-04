@@ -33530,7 +33530,7 @@ var require_lucide_static = __commonJS({
 import assert2 from "node:assert/strict";
 import { cp, mkdir as mkdir2, readFile, readdir, rename, stat, writeFile as writeFile2 } from "node:fs/promises";
 import { createHash as createHash2, randomUUID } from "node:crypto";
-import { basename, join as join2, resolve } from "node:path";
+import { basename, dirname as dirname2, join as join2, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // src/campaign-data.js
@@ -37519,10 +37519,19 @@ var calendarBundle = option("--calendar-bundle");
 var allowFallback = options.includes("--allow-media-fallback");
 var raw = await (async () => {
   if (checkpoint) return JSON.parse(await readFile(checkpoint, "utf8"));
-  const response = await fetch(source + "/api/menu", { redirect: "error", signal: AbortSignal.timeout(15e3) });
-  assert2.equal(response.status, 200);
-  assert2.equal(response.headers.get("X-Rose-Menu-Source"), "live", "Use the live authoritative menu for a new mirror.");
-  return { ...await response.json(), schema: 1, savedAt: Date.now() };
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await fetch(source + "/api/menu", { redirect: "error", signal: AbortSignal.timeout(15e3) });
+      if (!response.ok || response.headers.get("X-Rose-Menu-Source") !== "live") {
+        await response.body?.cancel();
+        throw new Error("The authoritative live menu is unavailable.");
+      }
+      return { ...await response.json(), schema: 1, savedAt: Date.now() };
+    } catch (error) {
+      if (attempt === 3) throw error;
+      await new Promise((resolve2) => setTimeout(resolve2, 500 * attempt));
+    }
+  }
 })();
 assert2(validSnapshot(raw), "Invalid authoritative menu. The previous release is unchanged.");
 var { menu: published, revision, savedAt } = raw;
@@ -37538,6 +37547,7 @@ if (previous) {
 }
 var template = await readFile(option("--template") || "dist/index.html", "utf8");
 assert2(template.includes("</head>"));
+await mkdir2(dirname2(release), { recursive: true });
 await mkdir2(temporary);
 await cp(assetRoot, join2(temporary, "assets"), {
   recursive: true,
