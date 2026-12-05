@@ -37057,8 +37057,8 @@ function media(item, category, detail = false) {
   const focal = `${Number(item.focalX ?? 50)}% ${Number(item.focalY ?? 56)}%`;
   const retina = safeMedia(art2.retina);
   const densities = retina ? `${url} 1x, ${retina} 2x` : "";
-  const fallback = productFallback(item, category, detail);
-  const image = detail ? `<img src="${url}" ${dimensions}${fallback} fetchpriority="high"><a class="photo-expand" href="${safeMedia(art2.full) || url}" target="_blank" rel="noopener" aria-label="\u0646\u0645\u0627\u06CC\u0634 \u062A\u0635\u0648\u06CC\u0631 \u062F\u0631 \u0627\u0646\u062F\u0627\u0632\u0647\u0654 \u06A9\u0627\u0645\u0644">\u062A\u0635\u0648\u06CC\u0631 \u06A9\u0627\u0645\u0644 \u2197</a>` : `<img data-menu-image="${url}"${densities ? ` data-menu-srcset="${densities}"` : ""}${fallback} fetchpriority="low" ${dimensions}><noscript><img src="${url}"${densities ? ` srcset="${densities}"` : ""} loading="lazy" ${dimensions}></noscript>`;
+  const fallback = productFallback(item, category, detail, !detail && retina ? [url] : []);
+  const image = detail ? `<img src="${url}" ${dimensions}${fallback} fetchpriority="high"><a class="photo-expand" href="${safeMedia(art2.full) || url}" target="_blank" rel="noopener" aria-label="\u0646\u0645\u0627\u06CC\u0634 \u062A\u0635\u0648\u06CC\u0631 \u062F\u0631 \u0627\u0646\u062F\u0627\u0632\u0647\u0654 \u06A9\u0627\u0645\u0644">\u062A\u0635\u0648\u06CC\u0631 \u06A9\u0627\u0645\u0644 \u2197</a>` : `<img src="${url}"${densities ? ` srcset="${densities}"` : ""}${fallback} loading="lazy" fetchpriority="low" ${dimensions}>`;
   return `<span class="card-media${(detail ? art2.transparent : art2.cardTransparent) ? " product-cutout" : ""}" data-rose-photo style="--focal:${focal}">${image}${label}</span>`;
 }
 function availability(item) {
@@ -37537,9 +37537,11 @@ assert2(validSnapshot(raw), "Invalid authoritative menu. The previous release is
 var { menu: published, revision, savedAt } = raw;
 var digest = (data) => createHash2("sha256").update(data).digest("hex");
 var sourceSha256 = digest(authoritativeMenuJSON(published));
+var previousVersion;
 if (previous) {
   const last = JSON.parse(await readFile(join2(previous, "release.json"), "utf8"));
   assert2(Number.isSafeInteger(last.revision) && revision >= last.revision, "Refusing an older menu revision.");
+  if (/^[1-9][0-9]*-[a-f0-9]{12}$/.test(last.version)) previousVersion = last.version;
   if (options.includes("--refresh-if-needed") && mirrorFreshness(last) === "current" && last.revision === revision && last.sourceSha256 === sourceSha256 && savedAt - last.verifiedAt < 24 * 36e5) {
     console.log(JSON.stringify({ revision, status: "already-verified" }));
     process.exit(0);
@@ -37600,9 +37602,15 @@ var meta = {
   mediaLocalized: downloaded.stored.size,
   mediaSubstituted
 };
+if (process.env.GITHUB_ACTIONS === "true" && /^[0-9]{1,20}$/.test(process.env.GITHUB_RUN_ID ?? "")) {
+  meta.githubRunId = process.env.GITHUB_RUN_ID;
+}
 await mkdir2(join2(temporary, "api"));
 var releases = join2(temporary, "releases", version);
 await mkdir2(releases, { recursive: true });
+if (previousVersion && previousVersion !== version) {
+  await cp(join2(previous, "releases", previousVersion), join2(temporary, "releases", previousVersion), { recursive: true });
+}
 await writeFile2(join2(temporary, "index.html"), page);
 await writeFile2(join2(temporary, "api", "menu.json"), json);
 await writeFile2(join2(releases, "menu.json"), json);

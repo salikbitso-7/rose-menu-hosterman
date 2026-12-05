@@ -54,6 +54,38 @@ jobs:
           fi
           git commit -m 'Publish verified ROSE menu'
           git push origin HEAD:public-menu
+      - name: Verify Hosterman applied the pushed release
+        if: steps.prepare.outcome == 'success' && vars.ROSE_HOSTERMAN_AUTODEPLOY == 'true'
+        run: |
+          if [[ ! -d qa/production/public-mirror-cloud ]]; then
+            exit 0
+          fi
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { readFile } from 'node:fs/promises';
+          const origin = 'https://rose-menu.hosterman.dev';
+          const expected = JSON.parse(await readFile('live/release.json', 'utf8'));
+          const get = (path) => fetch(origin + path, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
+          for (let attempt = 0; attempt < 12; attempt++) {
+            try {
+              const record = await get('/release.json');
+              assert(record.ok);
+              const actual = await record.json();
+              assert.equal(actual.version, expected.version);
+              assert.equal(actual.githubRunId, expected.githubRunId);
+              const body = await get('/releases/' + expected.version + '/menu.json');
+              assert(body.ok);
+              const hash = createHash('sha256').update(Buffer.from(await body.arrayBuffer())).digest('hex');
+              assert.equal(hash, expected.sha256);
+              console.log('Public Hosterman release verified:', expected.version);
+              process.exit(0);
+            } catch (error) {
+              if (attempt === 11) throw error;
+              await new Promise((resolve) => setTimeout(resolve, 5000));
+            }
+          }
+          JS
       - name: Keep the previous menu and report validation failure
         if: steps.prepare.outcome == 'failure'
         working-directory: live
