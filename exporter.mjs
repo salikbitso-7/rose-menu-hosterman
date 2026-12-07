@@ -37034,7 +37034,8 @@ function previewImage(path, delivery, upgrade, mobilePath, eager = false, key = 
   const mobileTier = delivery.tiers[mobilePath];
   const desktop = upgrade ?? tier[1];
   const mobile = mobileTier?.[1];
-  return `src="${delivery.inline?.[path] ?? tier[0]}" data-rose-photo-key="${key}" data-rose-upgrade="${desktop}"${mobile ? ` data-rose-mobile="${mobile}"` : ""}${eager ? ' data-rose-priority="high"' : ""}`;
+  const candidates = (values) => values ? escapeText(JSON.stringify(values)) : "";
+  return `src="${delivery.inline?.[path] ?? tier[0]}" data-rose-photo-key="${key}" data-rose-upgrade="${desktop}"${!upgrade && tier[2] ? ` data-rose-candidates="${candidates(tier[2])}"` : ""}${mobile ? ` data-rose-mobile="${mobile}"` : ""}${mobileTier?.[2] ? ` data-rose-mobile-candidates="${candidates(mobileTier[2])}"` : ""}${eager ? ' data-rose-priority="high"' : ""}`;
 }
 var missingPhoto = "/assets/brand/rose-mark.webp";
 function fallbackImages(entries) {
@@ -37519,11 +37520,12 @@ var imagePath = /^\/assets\/(?:products|heroes|brand|ingredients)\/[a-z0-9-]+\.(
 var digest = (buffer) => createHash2("sha256").update(buffer).digest("hex");
 async function createImageTiers(root, menu2) {
   const references = /* @__PURE__ */ new Map();
-  const request = (path, role, inline3 = false) => {
+  const request = (path, role, inline3 = false, source2 = path) => {
     if (!path || !imagePath.test(path)) return;
-    const info = references.get(path) ?? { roles: /* @__PURE__ */ new Set(), inline: false };
+    const info = references.get(path) ?? { roles: /* @__PURE__ */ new Set(), inline: false, source: path };
     info.roles.add(role);
     info.inline ||= inline3;
+    if (source2 !== path && imagePath.test(source2)) info.source = source2;
     references.set(path, info);
   };
   const slides = campaignItems(menu2);
@@ -37531,7 +37533,9 @@ async function createImageTiers(root, menu2) {
     const variants = campaignArt(item)?.variants.hero ?? [];
     const art2 = imageSet(item);
     const fallback = slide.posterImage || art2.detail || art2.card;
-    request(slide.desktopImage || variants.at(-1)?.url || slide.mobileImage || fallback, "hero", true);
+    const desktop = slide.desktopImage || variants.at(-1)?.url || slide.mobileImage || fallback;
+    const master = !slide.desktopImage && variants.length ? campaignArt(item).variants.master.url : desktop;
+    request(desktop, "hero", true, master);
     request(slide.mobileImage, "hero", true);
     request(fallback, "source");
     request(slide.ingredientImage, "source");
@@ -37546,8 +37550,9 @@ async function createImageTiers(root, menu2) {
     request(`/assets/products/${category.poster}`, "source");
     for (const item of category.items) {
       const art2 = imageSet(item);
-      request(art2.card, "card", true);
-      request(art2.detail, "detail");
+      const original2 = campaignArt(item)?.variants.master.url;
+      request(art2.card, "card", true, original2 || art2.card);
+      request(art2.detail, "detail", false, !item.detailImage && original2 || art2.detail);
       for (const path of [art2.full, art2.retina, art2.thumbnail, item.conceptImage && `/assets/products/${item.conceptImage}`]) request(path, "source");
     }
   }
@@ -37575,40 +37580,41 @@ async function createImageTiers(root, menu2) {
   }
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (next < jobs.length) {
-      const [path, { roles, inline: shouldInline }] = jobs[next++];
+      const [path, { roles, inline: shouldInline, source: source2 }] = jobs[next++];
       const bytes = await readFile(join2(root, path.slice(1)));
-      const { image, width, height, hasAlpha } = await asset(path, bytes);
+      const indexed = await asset(path, bytes);
       if (roles.size === 1 && roles.has("source")) continue;
+      const sourceImage = source2 === path ? indexed.image : sharp(await readFile(join2(root, source2.slice(1))), {
+        failOn: "error",
+        limitInputPixels: 32e6
+      });
+      const { width, height, hasAlpha } = await sourceImage.metadata();
       const folder = path.split("/")[2];
       const hero = roles.has("hero");
-      const preview = image.clone().rotate().resize({ width: 220, height: 220, fit: "inside", withoutEnlargement: true });
-      let small = await preview.clone().webp({ quality: 52, alphaQuality: 62 }).toBuffer();
-      if (small.length > 14 * 1024) small = await preview.webp({ quality: 36, alphaQuality: 45 }).toBuffer();
+      const preview = sourceImage.clone().autoOrient().resize({ width: 300, height: 300, fit: "inside", withoutEnlargement: true });
+      const small = await preview.webp({ quality: 72, alphaQuality: 80, smartSubsample: true }).toBuffer();
       const thumb = await derivative(folder, "preview", small);
       if (shouldInline) {
         const format = hasAlpha ? "webp" : "jpeg";
-        const tiny = await image.clone().rotate().resize({
+        const tiny = await sourceImage.clone().autoOrient().resize({
           width: hero ? 170 : 110,
           height: hero ? 170 : 110,
           fit: "inside",
           withoutEnlargement: true
-        }).toFormat(format, { quality: hero ? 46 : 42 }).toBuffer();
+        }).toFormat(format, { quality: hero ? 50 : 44 }).toBuffer();
         inline2[path] = `data:image/${format};base64,${tiny.toString("base64")}`;
       }
-      const limit = hero ? 115 * 1024 : 76 * 1024;
-      const longest = hero ? 720 : 600;
-      let standard = path;
-      if (bytes.length > limit || Math.max(width, height) > longest || !path.endsWith(".webp")) {
-        const resize = image.clone().rotate().resize({ width: longest, height: longest, fit: "inside", withoutEnlargement: true });
-        let optimized = await resize.clone().webp({ quality: 77, alphaQuality: 80 }).toBuffer();
-        for (const quality of [65, 53, 42]) {
-          if (optimized.length <= limit) break;
-          optimized = await resize.clone().webp({ quality, alphaQuality: quality }).toBuffer();
-        }
-        assert2(optimized.length <= limit, `Standard tier exceeds its budget ${path}`);
-        standard = await derivative(folder, "standard", optimized);
+      const max = Math.max(width, height);
+      const largest2 = Math.min(max, hero ? 1920 : 1080);
+      const medium = hero ? 1080 : 720;
+      const edges = largest2 >= medium * 1.25 ? [medium, largest2] : [largest2];
+      const variants = [];
+      for (const edge of edges) {
+        const optimized = await sourceImage.clone().autoOrient().resize({ width: edge, height: edge, fit: "inside", withoutEnlargement: true }).webp({ quality: hero ? 89 : 88, alphaQuality: 96, smartSubsample: true, preset: "photo" }).toBuffer();
+        const standard = await derivative(folder, "standard", optimized);
+        variants.push([standard, manifest2[standard].width, manifest2[standard].height]);
       }
-      tiers2[path] = [thumb, standard];
+      tiers2[path] = [thumb, variants.at(-1)[0], ...variants.length > 1 ? [variants] : []];
     }
   }));
   const order = (object) => Object.fromEntries(Object.entries(object).sort(([a], [b]) => a.localeCompare(b)));
@@ -37669,7 +37675,7 @@ if (previous) {
   const last = JSON.parse(await readFile2(join3(previous, "release.json"), "utf8"));
   assert3(Number.isSafeInteger(last.revision) && revision >= last.revision, "Refusing an older menu revision.");
   if (/^[1-9][0-9]*-[a-f0-9]{12}$/.test(last.version)) previousVersion = last.version;
-  if (options.includes("--refresh-if-needed") && last.mediaEngine === 3 && mirrorFreshness(last) === "current" && last.revision === revision && last.sourceSha256 === sourceSha256 && savedAt - last.verifiedAt < 24 * 36e5) {
+  if (options.includes("--refresh-if-needed") && last.mediaEngine === 4 && mirrorFreshness(last) === "current" && last.revision === revision && last.sourceSha256 === sourceSha256 && savedAt - last.verifiedAt < 24 * 36e5) {
     console.log(JSON.stringify({ revision, status: "already-verified" }));
     process.exit(0);
   }
@@ -37749,7 +37755,7 @@ var meta = {
   syncStatus: mediaSubstituted === 0 ? "verified" : "failed",
   mediaLocalized: downloaded.stored.size,
   mediaSubstituted,
-  mediaEngine: 3,
+  mediaEngine: 4,
   imageManifest: `/releases/${version}/images.json`,
   imageManifestSha256: digest2(JSON.stringify(manifest)),
   imageAssets: Object.keys(manifest).length
