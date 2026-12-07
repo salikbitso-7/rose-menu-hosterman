@@ -33527,10 +33527,10 @@ var require_lucide_static = __commonJS({
 });
 
 // scripts/package-public-mirror.mjs
-import assert3 from "node:assert/strict";
-import { cp, mkdir as mkdir2, readFile as readFile2, readdir, rename, stat, writeFile as writeFile3 } from "node:fs/promises";
-import { createHash as createHash3, randomUUID } from "node:crypto";
-import { basename, dirname as dirname2, join as join3, resolve } from "node:path";
+import assert4 from "node:assert/strict";
+import { cp, mkdir as mkdir3, readFile as readFile3, readdir, rename, stat, writeFile as writeFile4 } from "node:fs/promises";
+import { createHash as createHash4, randomUUID } from "node:crypto";
+import { basename as basename2, dirname as dirname3, join as join4, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // src/campaign-data.js
@@ -37622,6 +37622,88 @@ async function createImageTiers(root, menu2) {
   return { tiers: order(tiers2), inline: inline2, heroInline: order(heroInline2), manifest: order(manifest2) };
 }
 
+// scripts/diagnostics/build.mjs
+import assert3 from "node:assert/strict";
+import { createHash as createHash3 } from "node:crypto";
+import { mkdir as mkdir2, readFile as readFile2, writeFile as writeFile3 } from "node:fs/promises";
+import { basename, dirname as dirname2, join as join3 } from "node:path";
+var hash = (value, encoding = "hex") => createHash3("sha256").update(value).digest(encoding);
+var testFiles = {
+  small: ["rose-preview-d0734e1633dccb094cc74b3e.webp", "d0734e1633dccb094cc74b3e39bfa06b9d85a38e22815f6726f228803e0ae403", 300, 225],
+  standard: ["rose-standard-f047cfadc3fd8e6b080d0f88.webp", "f047cfadc3fd8e6b080d0f8879c90507b44636f3d430779980b6bcc8f4959219", 720, 540],
+  premium: ["rose-standard-6b5706d4ced889f5fc4ef4a8.webp", "6b5706d4ced889f5fc4ef4a86d945b3a2114ab3f58a527639b76c67a329635de", 1080, 810],
+  full: ["cakes-cookie-full.webp", "d25d3d3d7efefd0f9729495e01b32310d0db0f5984babf27aed39d29614ec31c", 1448, 1086],
+  sibling: ["rose-standard-a5c73ee19dd967c7d927e0a6.webp", "a5c73ee19dd967c7d927e0a619e4279e5b6f03863af1290996098ab6b2add5f2", 720, 540]
+};
+async function buildDiagnostics(root, source2) {
+  const [template2, client, main, versionFile] = await Promise.all([
+    readFile2(join3(source2, "template.html"), "utf8"),
+    readFile2(join3(source2, "client.js"), "utf8"),
+    readFile2(join3(root, "index.html"), "utf8"),
+    readFile2(join3(root, "release.json"), "utf8")
+  ]);
+  const release2 = JSON.parse(versionFile).version;
+  const menuScript = main.match(/<script\b[^>]+\bsrc="(\/assets\/menu-[A-Za-z0-9_-]+\.js)"/)?.[1];
+  assert3.match(release2, /^\d+-[a-f0-9]{12}$/);
+  assert3(menuScript, "The main menu script is missing from the publication.");
+  const photos = {};
+  const coded = {};
+  for (const [key, [file, sha256, width, height]] of Object.entries(testFiles)) {
+    const path = `/assets/products/${file}`;
+    const output = join3(root, path.slice(1));
+    let bytes = await readFile2(output).catch(() => void 0);
+    if (!bytes) bytes = await readFile2(join3(source2, "fixtures", file));
+    assert3.equal(hash(bytes), sha256, `Diagnostic fixture changed: ${file}`);
+    photos[key] = { path, sha256, width, height, bytes: bytes.length };
+    coded[key] = bytes.toString("base64");
+    if (key !== "sibling") {
+      await mkdir2(dirname2(output), { recursive: true });
+      await writeFile3(output, bytes);
+    }
+  }
+  const pack = JSON.stringify({ category: "cakes-pastries", images: { premium: coded.premium, sibling: coded.sibling } });
+  assert3(Buffer.byteLength(pack) < 28e4);
+  const packHash = hash(pack);
+  const packPath = `/assets/rose-diagnostic-pack-${packHash.slice(0, 24)}.json`;
+  const nativePath = `${photos.premium.path}?rose-diagnostic=native-31`;
+  const embedded = `data:image/webp;base64,${coded.premium}`;
+  const probe = "ROSE diagnostics static probe 3.1\n";
+  const proof = {
+    version: release2,
+    photos,
+    pack: { path: packPath, sha256: packHash, bytes: Buffer.byteLength(pack) },
+    nativePath,
+    menuScript,
+    probe
+  };
+  const build = `3.1-${hash(template2 + client + JSON.stringify(proof)).slice(0, 12)}`;
+  const script = `const roseDiagnostic = ${JSON.stringify({ ...proof, build }).replaceAll("<", "\\u003c")};
+${client}`;
+  const style = template2.match(/<style>([\s\S]*?)<\/style>/)?.[1];
+  const inline2 = (text) => text.replace(/\r\n?/g, "\n");
+  assert3(style && !/<\/script/i.test(script));
+  const slots = {
+    BUILD: build,
+    SCRIPT_HASH: hash(inline2(script), "base64"),
+    STYLE_HASH: hash(inline2(style), "base64"),
+    EMBEDDED: embedded,
+    NATIVE_URI: nativePath,
+    SMALL_URI: photos.small.path,
+    STANDARD_URI: photos.standard.path,
+    PREMIUM_URI: photos.premium.path,
+    FULL_URI: photos.full.path,
+    SCRIPT: script
+  };
+  const html = inline2(template2.replace(/%%([A-Z_]+)%%/g, (_, key) => slots[key]));
+  assert3(Buffer.byteLength(html) < 24e4);
+  await Promise.all([
+    writeFile3(join3(root, "diagnostics.html"), html),
+    writeFile3(join3(root, "diagnostics-probe.txt"), probe),
+    writeFile3(join3(root, "assets", basename(packPath)), pack)
+  ]);
+  return { build, release: release2, htmlBytes: Buffer.byteLength(html), packBytes: Buffer.byteLength(pack), packPath };
+}
+
 // src/mirror-freshness.js
 var mirrorFreshnessMs = 72 * 36e5;
 var hexDigest = /^[a-f0-9]{64}$/;
@@ -37637,7 +37719,7 @@ function mirrorFreshness(release2, now = Date.now()) {
 
 // scripts/package-public-mirror.mjs
 var name = process.argv[2] || "public-mirror-" + Date.now();
-assert3.match(name, /^public-mirror-[a-z0-9-]+$/);
+assert4.match(name, /^public-mirror-[a-z0-9-]+$/);
 var release = resolve("qa/production", name);
 var temporary = release + "-" + randomUUID().slice(0, 8);
 var source = "https://rose-menu.pages.dev";
@@ -37649,9 +37731,10 @@ var mediaFolder = option("--media-folder");
 var assetRoot = option("--asset-root") || "dist/assets";
 var calendarBundle = option("--calendar-bundle");
 var compiledAssets = option("--compiled-assets");
+var diagnosticsSource = option("--diagnostics-source");
 var allowFallback = options.includes("--allow-media-fallback");
 var raw = await (async () => {
-  if (checkpoint) return JSON.parse(await readFile2(checkpoint, "utf8"));
+  if (checkpoint) return JSON.parse(await readFile3(checkpoint, "utf8"));
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const response = await fetch(source + "/api/menu", { redirect: "error", signal: AbortSignal.timeout(15e3) });
@@ -37666,34 +37749,34 @@ var raw = await (async () => {
     }
   }
 })();
-assert3(validSnapshot(raw), "Invalid authoritative menu. The previous release is unchanged.");
+assert4(validSnapshot(raw), "Invalid authoritative menu. The previous release is unchanged.");
 var { menu: published, revision, savedAt } = raw;
-var digest2 = (data) => createHash3("sha256").update(data).digest("hex");
+var digest2 = (data) => createHash4("sha256").update(data).digest("hex");
 var sourceSha256 = digest2(authoritativeMenuJSON(published));
 var previousVersion;
 if (previous) {
-  const last = JSON.parse(await readFile2(join3(previous, "release.json"), "utf8"));
-  assert3(Number.isSafeInteger(last.revision) && revision >= last.revision, "Refusing an older menu revision.");
+  const last = JSON.parse(await readFile3(join4(previous, "release.json"), "utf8"));
+  assert4(Number.isSafeInteger(last.revision) && revision >= last.revision, "Refusing an older menu revision.");
   if (/^[1-9][0-9]*-[a-f0-9]{12}$/.test(last.version)) previousVersion = last.version;
   if (options.includes("--refresh-if-needed") && last.mediaEngine === 4 && mirrorFreshness(last) === "current" && last.revision === revision && last.sourceSha256 === sourceSha256 && savedAt - last.verifiedAt < 24 * 36e5) {
     console.log(JSON.stringify({ revision, status: "already-verified" }));
     process.exit(0);
   }
 }
-var template = await readFile2(option("--template") || "dist/index.html", "utf8");
-assert3(template.includes("</head>"));
-await mkdir2(dirname2(release), { recursive: true });
-await mkdir2(temporary);
-await cp(assetRoot, join3(temporary, "assets"), {
+var template = await readFile3(option("--template") || "dist/index.html", "utf8");
+assert4(template.includes("</head>"));
+await mkdir3(dirname3(release), { recursive: true });
+await mkdir3(temporary);
+await cp(assetRoot, join4(temporary, "assets"), {
   recursive: true,
-  filter: (path) => !/^(?:(?:admin|health)-[^/]+\.(?:js|css)|mirror-(?:day-)?[a-f0-9]{12,64}\.[a-z]+|rose-(?:preview|standard)-[a-f0-9]{24}\.webp|rose-previews-[a-f0-9]{24}\.json)$/.test(basename(path))
+  filter: (path) => !/^(?:(?:admin|health)-[^/]+\.(?:js|css)|mirror-(?:day-)?[a-f0-9]{12,64}\.[a-z]+|rose-(?:preview|standard)-[a-f0-9]{24}\.webp|rose-previews-[a-f0-9]{24}\.json)$/.test(basename2(path))
 });
-if (compiledAssets) await cp(compiledAssets, join3(temporary, "assets"), { recursive: true });
+if (compiledAssets) await cp(compiledAssets, join4(temporary, "assets"), { recursive: true });
 var mediaCount = new Set([...mediaReferences(published)].map((value) => value.split("|")[1])).size;
 var mediaFetch = mediaFolder ? async (url) => {
   const id = new URL(url).pathname.split("/").at(-1);
-  const mime = (await readFile2(join3(mediaFolder, id + ".mime"), "utf8")).trim();
-  return new Response(await readFile2(join3(mediaFolder, id + ".bin")), { headers: { "Content-Type": mime } });
+  const mime = (await readFile3(join4(mediaFolder, id + ".mime"), "utf8")).trim();
+  return new Response(await readFile3(join4(mediaFolder, id + ".bin")), { headers: { "Content-Type": mime } });
 } : fetch;
 var downloaded = await collectMedia(published, source, temporary, mediaFetch, allowFallback);
 var menu = bundledMenu(published, downloaded.stored);
@@ -37708,9 +37791,9 @@ for (const category of menu.categories) {
   const selected = [categoryPoster(category), ...category.items.map((item) => imageSet(item).card)];
   for (const path2 of selected) categoryImages.add(path2);
   const pack = JSON.stringify(Object.fromEntries(selected.filter((path2) => inline[path2]).map((path2) => [path2, inline[path2]])));
-  assert3(Buffer.byteLength(pack) <= 60 * 1024, `Category preview pack is too large: ${category.id}`);
+  assert4(Buffer.byteLength(pack) <= 60 * 1024, `Category preview pack is too large: ${category.id}`);
   const path = `/assets/rose-previews-${digest2(pack).slice(0, 24)}.json`;
-  await writeFile3(join3(temporary, path.slice(1)), pack);
+  await writeFile4(join4(temporary, path.slice(1)), pack);
   menu.mediaPreviewPacks[category.id] = path;
 }
 var initialInline = {
@@ -37719,15 +37802,15 @@ var initialInline = {
 };
 var requiredAssets = new Set(JSON.stringify(menu).match(/\/assets\/[A-Za-z0-9._/-]+/g));
 for (const path of requiredAssets) {
-  assert3(!path.split("/").includes("..") && (await stat(join3(temporary, path.slice(1)))).isFile(), "Missing public asset " + path);
+  assert4(!path.split("/").includes("..") && (await stat(join4(temporary, path.slice(1)))).isFile(), "Missing public asset " + path);
 }
 var mediaSubstituted = mediaCount - downloaded.stored.size;
 var json = JSON.stringify({ schema: 1, menu, revision, savedAt, stale: mediaSubstituted > 0 });
-assert3(!json.includes('"/media/'));
-var hash = digest2(json);
-var version = `${revision}-${hash.slice(0, 12)}`;
+assert4(!json.includes('"/media/'));
+var hash2 = digest2(json);
+var version = `${revision}-${hash2.slice(0, 12)}`;
 var target = `/releases/${version}/menu.json`;
-var calendarJS = calendarBundle ? await readFile2(calendarBundle) : (await (await import("esbuild")).build({
+var calendarJS = calendarBundle ? await readFile3(calendarBundle) : (await (await import("esbuild")).build({
   entryPoints: [fileURLToPath(new URL("../src/mirror-day.js", import.meta.url))],
   bundle: true,
   write: false,
@@ -37737,18 +37820,18 @@ var calendarJS = calendarBundle ? await readFile2(calendarBundle) : (await (awai
   legalComments: "none"
 })).outputFiles[0].contents;
 var calendarName = `mirror-day-${digest2(calendarJS).slice(0, 12)}.js`;
-await writeFile3(join3(temporary, "assets", calendarName), calendarJS);
+await writeFile4(join4(temporary, "assets", calendarName), calendarJS);
 var day = tehranDate();
-var head = `<link data-rose-release-menu="${revision}" data-sha256="${hash}" rel="alternate" type="application/json" href="${target}"><meta name="rose-mirror-day" content="${day}"><script src="/assets/${calendarName}" defer></script>`;
+var head = `<link data-rose-release-menu="${revision}" data-sha256="${hash2}" rel="alternate" type="application/json" href="${target}"><meta name="rose-mirror-day" content="${day}"><script src="/assets/${calendarName}" defer></script>`;
 var page = renderPage(template, menu, { revision, mirror: true, calendar: true, inlineImages: initialInline }).replace("</head>", head + "</head>");
-assert3(page.includes('id="rose-menu-data"') && page.includes("menu-stale-notice"));
+assert4(page.includes('id="rose-menu-data"') && page.includes("menu-stale-notice"));
 var meta = {
   revision,
   savedAt,
   version,
   categories: menu.categories.length,
   products: menu.categories.flatMap((category) => category.items).length,
-  sha256: hash,
+  sha256: hash2,
   sourceSha256,
   verifiedAt: savedAt,
   validUntil: savedAt + mirrorFreshnessMs,
@@ -37763,32 +37846,33 @@ var meta = {
 if (process.env.GITHUB_ACTIONS === "true" && /^[0-9]{1,20}$/.test(process.env.GITHUB_RUN_ID ?? "")) {
   meta.githubRunId = process.env.GITHUB_RUN_ID;
 }
-await mkdir2(join3(temporary, "api"));
-var releases = join3(temporary, "releases", version);
-await mkdir2(releases, { recursive: true });
+await mkdir3(join4(temporary, "api"));
+var releases = join4(temporary, "releases", version);
+await mkdir3(releases, { recursive: true });
 if (previousVersion && previousVersion !== version) {
-  const previousDirectory = join3(previous, "releases", previousVersion);
-  await cp(previousDirectory, join3(temporary, "releases", previousVersion), { recursive: true });
-  const previousMenu = await readFile2(join3(previousDirectory, "menu.json"), "utf8");
+  const previousDirectory = join4(previous, "releases", previousVersion);
+  await cp(previousDirectory, join4(temporary, "releases", previousVersion), { recursive: true });
+  const previousMenu = await readFile3(join4(previousDirectory, "menu.json"), "utf8");
   for (const path of new Set(previousMenu.match(/\/assets\/(?:products|heroes|videos|brand|ingredients)\/(?:mirror-|rose-(?:preview|standard)-)[a-z0-9-]+\.[a-z]+/g))) {
     if (manifest[path]) continue;
-    await cp(join3(previous, path.slice(1)), join3(temporary, path.slice(1)), { force: false });
+    await cp(join4(previous, path.slice(1)), join4(temporary, path.slice(1)), { force: false });
   }
   for (const path of new Set(previousMenu.match(/\/assets\/rose-previews-[a-f0-9]{24}\.json/g))) {
-    await cp(join3(previous, path.slice(1)), join3(temporary, path.slice(1)), { force: false });
+    await cp(join4(previous, path.slice(1)), join4(temporary, path.slice(1)), { force: false });
   }
 }
-await writeFile3(join3(temporary, "index.html"), page);
-await writeFile3(join3(temporary, "api", "menu.json"), json);
-await writeFile3(join3(releases, "menu.json"), json);
-await writeFile3(join3(releases, "images.json"), JSON.stringify(manifest));
-await writeFile3(join3(temporary, "release.json"), JSON.stringify(meta, null, 2) + "\n");
+await writeFile4(join4(temporary, "index.html"), page);
+await writeFile4(join4(temporary, "api", "menu.json"), json);
+await writeFile4(join4(releases, "menu.json"), json);
+await writeFile4(join4(releases, "images.json"), JSON.stringify(manifest));
+await writeFile4(join4(temporary, "release.json"), JSON.stringify(meta, null, 2) + "\n");
+if (diagnosticsSource) await buildDiagnostics(temporary, diagnosticsSource);
 var size = 0;
 var largest = 0;
 var files = 0;
 async function audit(folder) {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
-    const path = join3(folder, entry.name);
+    const path = join4(folder, entry.name);
     if (entry.isDirectory()) await audit(path);
     else {
       const { size: bytes } = await stat(path);
@@ -37799,6 +37883,6 @@ async function audit(folder) {
   }
 }
 await audit(temporary);
-assert3(size <= 192 * 1024 * 1024 && largest <= 25 * 1024 * 1024, "Independent site exceeds its configured deployment limits.");
+assert4(size <= 192 * 1024 * 1024 && largest <= 25 * 1024 * 1024, "Independent site exceeds its configured deployment limits.");
 await rename(temporary, release);
 console.log(JSON.stringify({ name, ...meta, files, size, largest }));

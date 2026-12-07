@@ -2,6 +2,11 @@ name: Refresh ROSE public menu
 
 on:
   workflow_dispatch:
+    inputs:
+      diagnostics_only:
+        description: Publish diagnostics alongside the current verified menu
+        type: boolean
+        default: false
   schedule:
     - cron: '17 */2 * * *'
 
@@ -17,6 +22,8 @@ jobs:
     if: github.event.repository.fork == false && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    env:
+      DIAGNOSTICS_ONLY: ${{ inputs.diagnostics_only || false }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -32,21 +39,26 @@ jobs:
         id: prepare
         continue-on-error: true
         run: |
+          if [[ "$DIAGNOSTICS_ONLY" == true ]]; then
+            node diagnostics/run.mjs live diagnostics
+            exit 0
+          fi
           node --version
           refresh=()
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             refresh+=(--refresh-if-needed)
           fi
           node exporter.mjs public-mirror-cloud --previous=live --asset-root=live/assets \
-            --template=template.html --calendar-bundle=calendar.js --compiled-assets=site-assets "${refresh[@]}"
+            --template=template.html --calendar-bundle=calendar.js --compiled-assets=site-assets --diagnostics-source=diagnostics "${refresh[@]}"
       - name: Publish validated files to the deployment branch
         if: steps.prepare.outcome == 'success'
         run: |
           staged=qa/production/public-mirror-cloud
-          if [[ ! -d "$staged" ]]; then
+          if [[ -d "$staged" ]]; then
+            rsync -a --delete --exclude=.git "$staged/" live/
+          elif [[ "$DIAGNOSTICS_ONLY" != true ]]; then
             exit 0
           fi
-          rsync -a --delete --exclude=.git "$staged/" live/
           cd live
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -54,12 +66,17 @@ jobs:
           if git diff --cached --quiet; then
             exit 0
           fi
-          git commit -m 'Publish verified ROSE menu'
+          if [[ "$DIAGNOSTICS_ONLY" == true ]]; then
+            git diff --cached --exit-code -- index.html release.json api releases
+            git commit -m 'Publish ROSE network diagnostic page'
+          else
+            git commit -m 'Publish verified ROSE menu'
+          fi
           git push origin HEAD:public-menu
       - name: Verify Hosterman applied the pushed release
         if: steps.prepare.outcome == 'success' && vars.ROSE_HOSTERMAN_AUTODEPLOY == 'true'
         run: |
-          if [[ ! -d qa/production/public-mirror-cloud ]]; then
+          if [[ "$DIAGNOSTICS_ONLY" != true && ! -d qa/production/public-mirror-cloud ]]; then
             exit 0
           fi
           node --input-type=module <<'JS'
@@ -69,6 +86,9 @@ jobs:
           import sharp from 'sharp';
           const origin = 'https://rose-menu.hosterman.app';
           const expected = JSON.parse(await readFile('live/release.json', 'utf8'));
+          const diagnostic = await readFile('live/diagnostics.html', 'utf8');
+          const diagnosticBuild = diagnostic.match(/<meta name="rose-diagnostics-build" content="(3\.1-[a-f0-9]{12})"/)[1];
+          const packPath = diagnostic.match(/\/assets\/rose-diagnostic-pack-[a-f0-9]{24}\.json/)[0];
           const get = (path) => fetch(origin + path, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
           const deadline = Date.now() + 4 * 60_000;
           for (;;) {
@@ -82,6 +102,16 @@ jobs:
               assert(body.ok);
               const hash = createHash('sha256').update(Buffer.from(await body.arrayBuffer())).digest('hex');
               assert.equal(hash, expected.sha256);
+              const [diagnosticsPage, pack, probe] = await Promise.all([get('/diagnostics.html'), get(packPath), get('/diagnostics-probe.txt')]);
+              assert(diagnosticsPage.ok && (await diagnosticsPage.text()).includes(`content="${diagnosticBuild}"`));
+              assert(pack.ok && pack.headers.get('content-type')?.includes('application/json'));
+              assert.equal(createHash('sha256').update(Buffer.from(await pack.arrayBuffer())).digest('hex').slice(0, 24),
+                packPath.match(/-([a-f0-9]{24})\.json$/)[1]);
+              assert.equal(await probe.text(), await readFile('live/diagnostics-probe.txt', 'utf8'));
+              if (process.env.DIAGNOSTICS_ONLY === 'true') {
+                console.log('Public diagnostics verified:', diagnosticBuild, 'menu unchanged:', expected.version);
+                process.exit(0);
+              }
               const images = await get(expected.imageManifest);
               assert(images.ok);
               const manifest = Buffer.from(await images.arrayBuffer());
@@ -106,7 +136,7 @@ jobs:
           }
           JS
       - name: Keep the previous menu and report validation failure
-        if: steps.prepare.outcome == 'failure'
+        if: steps.prepare.outcome == 'failure' && inputs.diagnostics_only != true
         working-directory: live
         run: |
           node --input-type=module -e '
@@ -126,3 +156,6 @@ jobs:
           fi
           echo 'Synchronization failed. The last verified menu and media are still published.'
           exit 1
+      - name: Report diagnostics preparation failure
+        if: steps.prepare.outcome == 'failure' && inputs.diagnostics_only == true
+        run: exit 1

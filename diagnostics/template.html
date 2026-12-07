@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="rose-diagnostics-build" content="%%BUILD%%">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-%%SCRIPT_HASH%%'; style-src 'sha256-%%STYLE_HASH%%'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>آزمون دسترسی منوی رز</title>
+<style>
+:root{color-scheme:dark;background:#10221a;color:#f6f1e5;font:1rem/1.65 system-ui,sans-serif}
+body{max-width:57rem;margin:auto;padding:1.35rem}h1{font-size:clamp(1.45rem,4vw,2.1rem);margin:.15em 0 .35em}h2{font-size:1.23rem}
+p,ul{margin:.5rem 0 1rem}a{color:#d7edb4}button{font:inherit;background:#e6efce;color:#14281c;border:1px solid #d7e5b5;border-radius:.5rem;padding:.5rem .85rem;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #f1d691;outline-offset:3px}
+.actions{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center}.report-state{font-size:.95rem;color:#e6efce;margin-top:.75rem}
+.methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
+@media(max-width:580px){.methods{grid-template-columns:1fr}}
+article{background:#192f24;border:1px solid #405648;border-radius:.7rem;padding:.8rem}article h3{margin:0 0 .4rem;font-size:1rem}
+.photobox{display:grid;place-items:center;aspect-ratio:4/3;background:#11241a;border-radius:.4rem;overflow:hidden;color:#c1cdbd;font-size:.84rem}
+.photobox>*{grid-area:1/1}.photobox img{width:100%;height:100%;object-fit:contain;background:#11241a;z-index:1}
+.photobox img[data-failed]{visibility:hidden}figure{margin:0}output{display:block;font-size:.92rem;margin-top:.5rem}
+[data-status=pass]{color:#d6efa7}[data-status=fail]{color:#ffc3b7}
+.details{padding:0;list-style:none}.details li{border-bottom:1px solid #3a5044;padding:.34rem 0}.details output{display:inline;margin:0}
+textarea{font: .9rem/1.6 ui-monospace,monospace;width:100%;min-height:10rem;box-sizing:border-box;background:#0b1a13;border:1px solid #5a7160;color:#f5f1e6;border-radius:.45rem;padding:.7rem;white-space:pre-wrap}
+bdi{overflow-wrap:anywhere}details{margin-top:1rem}summary{cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>آزمون دسترسی منوی رز</h1>
+<p>با VPN خاموش، همین نشانی را در مرورگر عادی و سپس در پنجرهٔ ناشناس باز کنید. آزمون پس از باز شدن صفحه شروع می‌شود. اگر یکی باز نشد، متن یا کد خطای مرورگر را کنار گزارش بفرستید.</p>
+<p>این صفحه نتیجه‌ای را ارسال نمی‌کند. گزارش فقط با دکمهٔ زیر برای شما کپی می‌شود.</p>
+<div class="actions">
+  <button type="button" id="copy" disabled>کپی گزارش</button>
+  <button type="button" id="repeat" disabled>تکرار آزمون</button>
+  <a href="/">منوی رز</a>
+</div>
+<p id="test-status" class="report-state" role="status">اگر این متن را می‌بینید، HTML رسیده است. اگر آزمون آغاز نشد، JavaScript اجرا نشده یا در دسترس نیست.</p>
+<noscript><p>JavaScript غیرفعال است. عکس تعبیه‌شده و عکس مستقیم مرورگر همچنان قابل مقایسه‌اند.</p></noscript>
+<h2>چهار روش دریافت یک عکس</h2>
+<p>در هر چهار روش، عکس شاخص همان فایل WebP کوکی با ابعاد ۱۰۸۰ × ۸۱۰ است. بستهٔ دسته یک عکس دوم برای آزمون دریافت گروهی دارد.</p>
+<div class="methods">
+  <article><h3>A · فایل مستقیم با بررسی بایت‌ها</h3><div class="photobox" id="photo-A"><span>در انتظار آزمون</span></div><output id="result-A">در انتظار</output></article>
+  <article><h3>B · عکس همراه همین HTML</h3><div class="photobox"><span>در انتظار رمزگشایی</span><img id="embedded" src="%%EMBEDDED%%" alt="کوکی شکلاتی تعبیه‌شده" width="1080" height="810"></div><output id="result-B">در انتظار</output></article>
+  <article><h3>C · بستهٔ دستهٔ کیک و شیرینی</h3><div class="photobox" id="photo-C"><span>در انتظار آزمون</span></div><output id="result-C">در انتظار</output></article>
+  <article><h3>D · عکس بومی مرورگر</h3><div class="photobox"><span>در انتظار دریافت تصویر</span><img id="native" src="%%NATIVE_URI%%" alt="کوکی شکلاتی از فایل مستقیم" width="1080" height="810"></div><output id="result-D">در انتظار</output></article>
+</div>
+<h2>وضعیت اتصال و منو</h2>
+<ul class="details" id="checks"></ul>
+<details>
+  <summary>پیوندهای مستقیم عکس</summary>
+  <ul>
+    <li><a href="%%SMALL_URI%%">کوکی، پیش‌نمایش ۳۰۰ پیکسلی</a></li>
+    <li><a href="%%STANDARD_URI%%">کوکی، عکس استاندارد ۷۲۰ پیکسلی</a></li>
+    <li><a href="%%PREMIUM_URI%%">کوکی، عکس واضح ۱۰۸۰ پیکسلی</a></li>
+    <li><a href="%%FULL_URI%%">کوکی، عکس اصلی ۱۴۴۸ پیکسلی</a></li>
+  </ul>
+</details>
+<h2><label for="report">گزارش قابل کپی</label></h2>
+<textarea id="report" readonly dir="auto" spellcheck="false">HTML رسیده است. هنوز نتیجهٔ JavaScript ثبت نشده است.</textarea>
+</main>
+<script>%%SCRIPT%%</script>
