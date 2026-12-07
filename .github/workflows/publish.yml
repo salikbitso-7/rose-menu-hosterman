@@ -26,6 +26,8 @@ jobs:
         with:
           ref: public-menu
           path: live
+      - name: Install the pinned image decoder and encoder
+        run: npm install --no-save --no-package-lock --no-audit --no-fund sharp@0.35.5
       - name: Validate and prepare public files
         id: prepare
         continue-on-error: true
@@ -36,7 +38,7 @@ jobs:
             refresh+=(--refresh-if-needed)
           fi
           node exporter.mjs public-mirror-cloud --previous=live --asset-root=live/assets \
-            --template=template.html --calendar-bundle=calendar.js "${refresh[@]}"
+            --template=template.html --calendar-bundle=calendar.js --compiled-assets=site-assets "${refresh[@]}"
       - name: Publish validated files to the deployment branch
         if: steps.prepare.outcome == 'success'
         run: |
@@ -64,6 +66,7 @@ jobs:
           import assert from 'node:assert/strict';
           import { createHash } from 'node:crypto';
           import { readFile } from 'node:fs/promises';
+          import sharp from 'sharp';
           const origin = 'https://rose-menu.hosterman.app';
           const expected = JSON.parse(await readFile('live/release.json', 'utf8'));
           const get = (path) => fetch(origin + path, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
@@ -78,6 +81,21 @@ jobs:
               assert(body.ok);
               const hash = createHash('sha256').update(Buffer.from(await body.arrayBuffer())).digest('hex');
               assert.equal(hash, expected.sha256);
+              const images = await get(expected.imageManifest);
+              assert(images.ok);
+              const manifest = Buffer.from(await images.arrayBuffer());
+              assert.equal(createHash('sha256').update(manifest).digest('hex'), expected.imageManifestSha256);
+              const tiers = JSON.parse(manifest);
+              await Promise.all(['rose-preview-', 'rose-standard-', 'mirror-'].map(async (prefix) => {
+                const path = Object.keys(tiers).find((key) => key.split('/').at(-1).startsWith(prefix));
+                if (!path && prefix === 'mirror-') return;
+                assert(path, 'Missing representative image ' + prefix);
+                const response = await get(path);
+                assert(response.ok && response.headers.get('content-type')?.startsWith('image/'));
+                const bytes = Buffer.from(await response.arrayBuffer());
+                assert.equal(createHash('sha256').update(bytes).digest('hex'), tiers[path].sha256);
+                assert((await sharp(bytes).resize(16).toBuffer()).length > 0);
+              }));
               console.log('Public Hosterman release verified:', expected.version);
               process.exit(0);
             } catch (error) {
