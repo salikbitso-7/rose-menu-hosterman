@@ -64,7 +64,7 @@ jobs:
           import assert from 'node:assert/strict';
           import { createHash } from 'node:crypto';
           import { readFile } from 'node:fs/promises';
-          const origin = 'https://rose-menu.hosterman.dev';
+          const origin = 'https://rose-menu.hosterman.app';
           const expected = JSON.parse(await readFile('live/release.json', 'utf8'));
           const get = (path) => fetch(origin + path, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
           for (let attempt = 0; attempt < 12; attempt++) {
