@@ -1,15 +1,15 @@
 {
   "revision": 10,
-  "savedAt": 1796542117775,
-  "version": "10-745acc176d4d",
+  "savedAt": 1796630750970,
+  "version": "10-0706d9d16d0d",
   "categories": 17,
   "products": 149,
-  "sha256": "745acc176d4d8f3489ca5163a5c5fd9a397ac3e08c956d134b5918b42155e578",
+  "sha256": "0706d9d16d0d6aaa6e3d2cb6f2a7ff473c1d68955b506dc068624a4d70df72dd",
   "sourceSha256": "47e3da558414cb6a6301a0a65050dcd7c473ec6c1b2c9115867c936ca484c47a",
-  "verifiedAt": 1796542117775,
-  "validUntil": 1796801317775,
+  "verifiedAt": 1796630750970,
+  "validUntil": 1796889950970,
   "syncStatus": "verified",
   "mediaLocalized": 3,
   "mediaSubstituted": 0,
-  "githubRunId": "47623034857"
+  "githubRunId": "47777239812"
 }
