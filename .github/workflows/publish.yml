@@ -98,6 +98,17 @@ jobs:
               const actual = await record.json();
               assert.equal(actual.version, expected.version);
               assert.equal(actual.githubRunId, expected.githubRunId);
+              if (expected.mobileMenu) {
+                assert.equal(actual.mobileMenu, expected.mobileMenu);
+                const mobile = await get(expected.mobileMenu);
+                assert(mobile.ok && mobile.headers.get('content-type')?.startsWith('text/html'));
+                const html = await mobile.text();
+                assert(html.includes(`data-revision="${expected.revision}"`));
+                const categories = [...html.matchAll(/href="(\/mobile\/[a-z0-9-]+\.html)"/g)];
+                assert.equal(categories.length, expected.categories);
+                const category = await get(categories[0][1]);
+                assert(category.ok && (await category.text()).includes('<details'));
+              }
               const body = await get('/releases/' + expected.version + '/menu.json');
               assert(body.ok);
               const hash = createHash('sha256').update(Buffer.from(await body.arrayBuffer())).digest('hex');

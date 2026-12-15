@@ -37324,7 +37324,8 @@ function renderPage(html, menu2, {
   stale = false,
   recover = true,
   calendar: calendar2 = false,
-  mirror = false
+  mirror = false,
+  mobile = false
 } = {}) {
   const c = menu2.content;
   const [opening] = menu2.categories;
@@ -37352,7 +37353,7 @@ function renderPage(html, menu2, {
     menuIntro: tagline(c.menuIntro, "menu-subtitle"),
     tabs: categoryTabs(menu2.categories),
     category: `<div id="category-panel" role="tabpanel" aria-labelledby="tab-${escapeText(opening.id)}">${categoryMarkup(opening, menu2.pricing, delivery)}</div>`,
-    featuredLink: pick || calendar2 ? `<a href="#featured"${pick ? "" : " hidden"}>\u067E\u06CC\u0634\u0646\u0647\u0627\u062F \u0627\u0645\u0631\u0648\u0632</a>` : "",
+    featuredLink: (pick || calendar2 ? `<a href="#featured"${pick ? "" : " hidden"}>\u067E\u06CC\u0634\u0646\u0647\u0627\u062F \u0627\u0645\u0631\u0648\u0632</a>` : "") + (mirror || mobile ? '<a href="/mobile/">\u0645\u0646\u0648\u06CC \u0633\u0631\u06CC\u0639</a>' : ""),
     featured: pick ? `<section class="featured page-width" id="featured" aria-labelledby="featured-title" data-pick-mode="${pick.mode}">${featuredMarkup(pick, menu2.pricing, delivery)}</section>` : calendar2 ? '<section class="featured page-width" id="featured" aria-labelledby="featured-title" hidden></section>' : "",
     promotion: tagline(c.promotion, "home-promotion page-width"),
     footer: '<div class="footer-info">' + tagline(c.footer, "footer-copy") + tagline(c.contact, "footer-contact") + tagline(c.hours, "footer-hours") + social + "</div>",
@@ -37360,6 +37361,46 @@ function renderPage(html, menu2, {
   };
   for (const [name2, value] of Object.entries(slots)) html = slot(html, name2, value);
   return html.replace(/(<(?:span|button)\b[^>]*\bdata-icon="([a-z-]+)"[^>]*>)(<\/(?:span|button)>)/g, (_, start, name2, end) => start + icon(name2) + end);
+}
+
+// src/mobile-menu.js
+var mobileMenuPath = "/mobile/";
+var mobileCategoryPath = (id) => `${mobileMenuPath}${encodeURIComponent(id)}.html`;
+var mobilePhotoPath = (id) => `${mobileMenuPath}photos/${encodeURIComponent(id)}.html`;
+var dateFormat = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dateStyle: "medium", timeStyle: "short" });
+var styles = `*{box-sizing:border-box}html{color:#142b22;background:#f4f5ee;font:100%/1.65 Tahoma,system-ui,sans-serif}body{margin:0}header{background:#103629;color:#fff}header div,main{max-width:44rem;margin:auto;padding:1rem}header div{display:flex;justify-content:space-between;align-items:center;gap:.4rem;flex-wrap:wrap}header a{color:#fff}main{padding-bottom:2.5rem}h1{font-size:1.55rem;margin:.35rem 0 .75rem}p{margin:.35rem 0 .75rem}a{color:#13583b;text-underline-offset:.18em}a:focus-visible,summary:focus-visible{outline:2px solid #1b7350;outline-offset:2px}ul{margin:0;padding:0;list-style:none}.categories{display:grid;gap:.45rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.25rem),1fr))}.categories a{display:flex;align-items:center;justify-content:space-between;gap:.35rem;min-height:2.9rem;padding:.5rem .7rem;background:#fff;border:1px solid #ccd8c9;border-radius:.65rem;color:#153e2b;text-decoration:none}.categories span,.updated,.unit{font-size:.8rem}.items{display:grid;gap:.5rem}.items details{background:#fff;border:1px solid #d2dacf;border-radius:.65rem}.items summary{min-height:2.9rem;padding:.56rem .7rem;cursor:pointer}.product-row{display:inline-flex;vertical-align:middle;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 .55rem;width:calc(100% - 1.25em)}.price{white-space:nowrap;color:#164a33}.product-body{padding:.25rem .85rem .85rem}.product-photo{display:block;max-width:min(100%,16rem);max-height:17rem;width:auto;height:auto;object-fit:contain;margin:.5rem 0}.variants{list-style:disc;padding-inline-start:1.4rem}.updated{padding-top:.8rem;color:#374d40}.status{color:#704623}.notice{background:#fff1ca;padding:.5rem .7rem;border-radius:.45rem}.photo-label{font-size:.85rem;margin:0 0 .5rem}.skip{display:block;min-height:2.75rem;padding-top:.55rem}`;
+var photoStyles = `.items>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem;align-items:start}.items>li:not(:has(.photo-link)) details{grid-column:1/-1}.photo-link{min-width:2.85rem;min-height:2.9rem;display:grid;place-items:center;padding:.3rem;border:1px solid #c4d4c1;border-radius:.65rem;background:#e2ecdd;text-decoration:none}.product-photo{max-width:100%;max-height:28rem}`;
+function formattedPrice(value, menu2, item) {
+  const { amount, unit } = money(value, menu2.pricing, item);
+  if (amount == null) return "";
+  return `<bdi class="price">${number.format(amount)}${unit ? ` <span class="unit">${escapeText(unit)}</span>` : ""}</bdi>`;
+}
+function product(item, menu2) {
+  const art2 = imageSet(item);
+  const variants = item.variants?.length ? `<ul class="variants">${item.variants.map(({ name: name2, price }) => `<li>${escapeText(name2)} ${formattedPrice(price, menu2, item)}</li>`).join("")}</ul>` : "";
+  return `<li><details id="${escapeText(item.id)}"><summary><span class="product-row"><strong>${escapeText(item.name)}</strong>${formattedPrice(item.price, menu2, item)}${item.availability === "unavailable" ? '<span class="status">\u0646\u0627\u0645\u0648\u062C\u0648\u062F</span>' : ""}</span></summary><div class="product-body">
+    ${item.description ? `<p>${escapeText(item.description)}</p>` : ""}
+    ${item.approvedIngredients?.length ? `<p>${escapeText(item.approvedIngredients.join("\u060C "))}</p>` : ""}
+    ${item.serving ? `<p>${escapeText(item.serving)}</p>` : ""}${variants}
+  </div></details>${safeMedia(art2.card) ? `<a class="photo-link" href="${mobilePhotoPath(item.id)}" aria-label="\u0639\u06A9\u0633 ${escapeText(item.name)}">\u0639\u06A9\u0633</a>` : ""}</li>`;
+}
+function productPhoto(menu2, item) {
+  const art2 = imageSet(item);
+  const full = safeMedia(art2.full);
+  const preview = safeMedia(menu2.mediaTiers?.[art2.card]?.[0] ?? (art2.thumbnail || art2.card));
+  return `${preview ? `<img class="product-photo" src="${preview}" decoding="async" alt="${escapeText(item.name)}">` : ""}
+    ${preview && item.imageStatus !== "approved" ? `<p class="photo-label">${escapeText(item.imageLabel || "\u062A\u0635\u0648\u06CC\u0631 \u0645\u0641\u0647\u0648\u0645\u06CC")}</p>` : ""}
+    ${full ? `<a href="${full}">\u0628\u0627\u0632 \u06A9\u0631\u062F\u0646 \u0639\u06A9\u0633 \u06A9\u0627\u0645\u0644</a>` : ""}`;
+}
+function renderMobileMenu(menu2, { revision: revision2, category, item, savedAt: savedAt2, stale = false } = {}) {
+  const title = item?.name ?? category?.name ?? "\u0645\u0646\u0648\u06CC \u0633\u0631\u06CC\u0639 \u06A9\u0627\u0641\u0647 \u0631\u0632";
+  const body = item ? productPhoto(menu2, item) : category ? `<ul class="items">${category.items.map((item2) => product(item2, menu2)).join("")}</ul>` : `<p>\u062F\u0633\u062A\u0647\u0654 \u0645\u0646\u0648 \u0631\u0627 \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F.</p><nav aria-label="\u062F\u0633\u062A\u0647\u200C\u0647\u0627\u06CC \u0645\u0646\u0648"><ul class="categories">${menu2.categories.map(({ id, name: name2, items }) => `<li><a href="${mobileCategoryPath(id)}">${escapeText(name2)} <span>${number.format(items.length)}</span></a></li>`).join("")}</ul></nav>`;
+  const back = item ? `<a href="${mobileCategoryPath(category.id)}#${encodeURIComponent(item.id)}">\u0628\u0627\u0632\u06AF\u0634\u062A \u0628\u0647 ${escapeText(category.name)}</a>` : category ? `<a href="${mobileMenuPath}">\u0647\u0645\u0647\u0654 \u062F\u0633\u062A\u0647\u200C\u0647\u0627</a>` : '<a href="/">\u0646\u0633\u062E\u0647\u0654 \u06A9\u0627\u0645\u0644 \u0645\u0646\u0648</a>';
+  return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#103629"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><link rel="icon" href="data:,"><title>${escapeText(title)}${category ? " | \u06A9\u0627\u0641\u0647 \u0631\u0632" : ""}</title><style>${styles}${category ? photoStyles : ""}</style></head>
+  <body><header><div><strong>\u06A9\u0627\u0641\u0647 \u0648 \u0631\u0633\u062A\u0648\u0631\u0627\u0646 \u0631\u0632</strong>${back}</div></header><main data-revision="${revision2}"><h1>${escapeText(title)}</h1>
+  ${stale ? `<p class="notice" role="status">${staleNotice}</p>` : ""}${body}
+  ${category ? `<a class="skip" href="${mobileMenuPath}">\u0628\u0627\u0632\u06AF\u0634\u062A \u0628\u0647 \u0647\u0645\u0647\u0654 \u062F\u0633\u062A\u0647\u200C\u0647\u0627</a>` : ""}
+  ${savedAt2 ? `<p class="updated">\u0622\u062E\u0631\u06CC\u0646 \u0628\u0631\u0631\u0633\u06CC \u0645\u0646\u0648 \xB7 ${dateFormat.format(savedAt2)}</p>` : ""}</main></body></html>`;
 }
 
 // src/portable-menu.js
@@ -37742,7 +37783,7 @@ if (previous) {
   const last = JSON.parse(await readFile3(join4(previous, "release.json"), "utf8"));
   assert4(Number.isSafeInteger(last.revision) && revision >= last.revision, "Refusing an older menu revision.");
   if (/^[1-9][0-9]*-[a-f0-9]{12}$/.test(last.version)) previousVersion = last.version;
-  if (options.includes("--refresh-if-needed") && last.mediaEngine === mediaEngine && mirrorFreshness(last) === "current" && last.revision === revision && last.sourceSha256 === sourceSha256 && savedAt - last.verifiedAt < 24 * 36e5) {
+  if (options.includes("--refresh-if-needed") && last.mediaEngine === mediaEngine && last.mobileMenu === mobileMenuPath && mirrorFreshness(last) === "current" && last.revision === revision && last.sourceSha256 === sourceSha256 && savedAt - last.verifiedAt < 24 * 36e5) {
     console.log(JSON.stringify({ revision, status: "already-verified" }));
     process.exit(0);
   }
@@ -37805,6 +37846,7 @@ var meta = {
   mediaLocalized: downloaded.stored.size,
   mediaSubstituted,
   mediaEngine,
+  mobileMenu: mobileMenuPath,
   imageManifest: `/releases/${version}/images.json`,
   imageManifestSha256: digest2(JSON.stringify(manifest)),
   imageAssets: Object.keys(manifest).length
@@ -37832,6 +37874,16 @@ await writeFile4(join4(temporary, "api", "menu.json"), json);
 await writeFile4(join4(releases, "menu.json"), json);
 await writeFile4(join4(releases, "images.json"), JSON.stringify(manifest));
 await writeFile4(join4(temporary, "release.json"), JSON.stringify(meta, null, 2) + "\n");
+var mobileMetadata = { revision, savedAt, stale: mediaSubstituted > 0 };
+await mkdir3(join4(temporary, mobileMenuPath, "photos"), { recursive: true });
+await writeFile4(join4(temporary, mobileMenuPath, "index.html"), renderMobileMenu(menu, mobileMetadata));
+await Promise.all(menu.categories.flatMap((category) => [
+  writeFile4(join4(temporary, mobileCategoryPath(category.id)), renderMobileMenu(menu, { ...mobileMetadata, category })),
+  ...category.items.map((item) => writeFile4(
+    join4(temporary, mobilePhotoPath(item.id)),
+    renderMobileMenu(menu, { ...mobileMetadata, category, item })
+  ))
+]));
 if (diagnosticsSource) await buildDiagnostics(temporary, diagnosticsSource);
 var size = 0;
 var largest = 0;
