@@ -37028,14 +37028,11 @@ function escapeText(value) {
 function safeMedia(path) {
   return /^\/(?:assets\/(?:products|heroes|videos|ingredients)\/[a-z0-9-]+\.(?:webp|avif|png|jpe?g|mp4|webm)|media\/[a-f0-9-]{36})$/i.test(path ?? "") ? path : "";
 }
-function previewImage(path, delivery, upgrade, mobilePath, eager = false, key = path) {
+function imageSource(path, delivery, sizes) {
   const tier = delivery?.tiers?.[path];
-  if (!tier) return `src="${path}"`;
-  const mobileTier = delivery.tiers[mobilePath];
-  const desktop = upgrade ?? tier[1];
-  const mobile = mobileTier?.[1];
-  const candidates = (values) => values ? escapeText(JSON.stringify(values)) : "";
-  return `src="${delivery.inline?.[path] ?? tier[0]}" data-rose-photo-key="${key}" data-rose-upgrade="${desktop}"${!upgrade && tier[2] ? ` data-rose-candidates="${candidates(tier[2])}"` : ""}${mobile ? ` data-rose-mobile="${mobile}"` : ""}${mobileTier?.[2] ? ` data-rose-mobile-candidates="${candidates(mobileTier[2])}"` : ""}${eager ? ' data-rose-priority="high"' : ""}`;
+  const candidates = sizes && tier?.[2];
+  const srcset = candidates ? ` srcset="${candidates.map(([url, width]) => `${url} ${width}w`).join(", ")}" sizes="${sizes}"` : "";
+  return `src="${tier?.[1] ?? path}"${srcset}`;
 }
 var missingPhoto = "/assets/brand/rose-mark.webp";
 function fallbackImages(entries) {
@@ -37066,11 +37063,11 @@ function media(item, category, detail = false, delivery) {
   const focal = `${Number(item.focalX ?? 50)}% ${Number(item.focalY ?? 56)}%`;
   const retina = safeMedia(art2.retina);
   const densities = retina ? `${url} 1x, ${retina} 2x` : "";
-  const progressive = delivery?.tiers?.[url];
-  const fallback = progressive ? fallbackImages([]) : productFallback(item, category, detail, !detail && retina ? [url] : []);
-  const source2 = previewImage(url, delivery, detail ? url : void 0, void 0, detail, detail ? safeMedia(art2.card) : url);
-  const image = detail ? `<img ${source2} ${dimensions}${fallback} fetchpriority="high"><a class="photo-expand" href="${safeMedia(art2.full) || url}" target="_blank" rel="noopener" aria-label="\u0646\u0645\u0627\u06CC\u0634 \u062A\u0635\u0648\u06CC\u0631 \u062F\u0631 \u0627\u0646\u062F\u0627\u0632\u0647\u0654 \u06A9\u0627\u0645\u0644">\u062A\u0635\u0648\u06CC\u0631 \u06A9\u0627\u0645\u0644 \u2197</a>` : `<img ${source2}${!progressive && densities ? ` srcset="${densities}"` : ""}${fallback} loading="lazy" fetchpriority="low" ${dimensions}>`;
-  return `<span class="card-media${(detail ? art2.transparent : art2.cardTransparent) ? " product-cutout" : ""}" data-rose-photo style="--focal:${focal}">${progressive ? '<span class="rose-photo-placeholder" aria-hidden="true">ROSE</span>' : ""}${image}${label}</span>`;
+  const tier = delivery?.tiers?.[url];
+  const fallback = productFallback(item, category, detail, tier ? [url, tier[0]] : !detail && retina ? [url] : []);
+  const source2 = detail ? `src="${url}"` : imageSource(url, delivery, "(max-width: 600px) 46vw, (max-width: 950px) 31vw, 300px");
+  const image = detail ? `<img ${source2} ${dimensions}${fallback} fetchpriority="high"><a class="photo-expand" href="${safeMedia(art2.full) || url}" target="_blank" rel="noopener" aria-label="\u0646\u0645\u0627\u06CC\u0634 \u062A\u0635\u0648\u06CC\u0631 \u062F\u0631 \u0627\u0646\u062F\u0627\u0632\u0647\u0654 \u06A9\u0627\u0645\u0644">\u062A\u0635\u0648\u06CC\u0631 \u06A9\u0627\u0645\u0644 \u2197</a>` : `<img ${source2}${!tier && densities ? ` srcset="${densities}"` : ""}${fallback} loading="lazy" fetchpriority="low" ${dimensions}>`;
+  return `<span class="card-media${(detail ? art2.transparent : art2.cardTransparent) ? " product-cutout" : ""}" data-rose-photo style="--focal:${focal}">${image}${label}</span>`;
 }
 function availability(item) {
   return item.availability === "unavailable" ? '<span class="item-status">\u0646\u0627\u0645\u0648\u062C\u0648\u062F</span>' : "";
@@ -37111,7 +37108,7 @@ function categoryMarkup(category, pricing, delivery) {
     </div>
     <div class="category-scene" aria-hidden="true">
       <div class="category-visual" data-rose-photo>
-        ${poster ? `<img ${previewImage(poster, delivery)}${fallbackImages([["/assets/products/" + category.poster, "\u062A\u0635\u0648\u06CC\u0631 \u0646\u0645\u0648\u0646\u0647\u0654 \u062F\u0633\u062A\u0647"]])} alt="" width="309" height="309" loading="lazy" fetchpriority="low" decoding="async">` : ""}
+        ${poster ? `<img ${imageSource(poster, delivery, "(max-width: 600px) 80vw, 450px")}${fallbackImages([[poster, "\u062A\u0635\u0648\u06CC\u0631 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646 \u062F\u0633\u062A\u0647"], ["/assets/products/" + category.poster, "\u062A\u0635\u0648\u06CC\u0631 \u0646\u0645\u0648\u0646\u0647\u0654 \u062F\u0633\u062A\u0647"]])} alt="" width="309" height="309" loading="lazy" fetchpriority="low" decoding="async">` : ""}
         ${video ? `<video muted loop playsinline preload="none"${delivery ? "" : ` poster="${poster}"`} data-source="${video}" hidden></video>` : ""}
       </div>
       <div class="category-effects"><span class="motion-trace"></span><i></i><i></i><i></i><i></i><i></i></div>
@@ -37132,7 +37129,7 @@ function featuredMarkup({ item, category, photo, title, text, customPhoto, fallb
     <p>${escapeText(item.description)}</p>
     <div class="daily-actions">${priceMarkup(item.price, pricing, item)}<button class="primary-button" data-product="${escapeText(item.id)}" type="button" aria-haspopup="dialog">\u0645\u0634\u0627\u0647\u062F\u0647\u0654 \u0645\u062D\u0635\u0648\u0644 <span aria-hidden="true">${icon("arrow-left")}</span></button></div>
   </div>
-  ${safeMedia(photo) ? `<div class="featured-art" data-rose-photo><img class="featured-photo" ${previewImage(safeMedia(photo), delivery)}${productFallback(item, category, true, fallbacks)} alt="${escapeText(item.name)}" width="640" height="640" loading="lazy" decoding="async">${customPhoto || item.imageStatus !== "approved" ? '<span class="detail-image-note">\u062A\u0635\u0648\u06CC\u0631 \u0645\u0641\u0647\u0648\u0645\u06CC</span>' : ""}</div>` : ""}`;
+  ${safeMedia(photo) ? `<div class="featured-art" data-rose-photo><img class="featured-photo" ${imageSource(safeMedia(photo), delivery, "(max-width: 600px) 90vw, 500px")}${productFallback(item, category, true, [photo, ...fallbacks])} alt="${escapeText(item.name)}" width="640" height="640" loading="lazy" decoding="async">${customPhoto || item.imageStatus !== "approved" ? '<span class="detail-image-note">\u062A\u0635\u0648\u06CC\u0631 \u0645\u0641\u0647\u0648\u0645\u06CC</span>' : ""}</div>` : ""}`;
 }
 
 // src/campaign-view.js
@@ -37148,11 +37145,11 @@ function art({ slide, item }, priority, delivery) {
   const artWidth = variants.at(-1)?.width ?? 1;
   const artHeight = variants.at(-1)?.height ?? 1;
   const wide = artWidth / artHeight > 1.06;
-  const progressive = delivery?.tiers?.[src];
-  const srcset = !progressive && !fromEditor && variants.length > 1 ? ` srcset="${variants.map(({ url, width }) => `${url} ${width}w`).join(", ")}" sizes="(max-width: 830px) ${wide ? 315 : 158}px, ${wide ? 545 : 265}px"` : "";
+  const sizes = `(max-width: 830px) ${wide ? 315 : 158}px, ${wide ? 545 : 265}px`;
+  const srcset = !delivery?.tiers?.[src] && !fromEditor && variants.length > 1 ? ` srcset="${variants.map(({ url, width }) => `${url} ${width}w`).join(", ")}" sizes="${sizes}"` : "";
   return `<picture class="specials-product${wide ? " specials-wide" : ""}">
-    ${mobile && !progressive ? `<source media="(max-width: 830px)" srcset="${mobile}">` : ""}
-    <img ${previewImage(src, delivery, void 0, mobile, priority === "high")}${srcset} alt="" decoding="${priority === "high" ? "auto" : "async"}" fetchpriority="${priority}" data-fallback="${delivery?.tiers?.[fallback]?.[0] || fallback}" width="${artWidth}" height="${artHeight}">
+    ${mobile ? `<source media="(max-width: 830px)" srcset="${delivery?.tiers?.[mobile]?.[1] ?? mobile}">` : ""}
+    <img ${imageSource(src, delivery, sizes)}${srcset} alt="" decoding="${priority === "high" ? "auto" : "async"}" fetchpriority="${priority}" data-fallback="${fallback}" width="${artWidth}" height="${artHeight}">
   </picture>`;
 }
 function slideMarkup(entry, priority = "auto", delivery) {
@@ -37262,9 +37259,9 @@ function dailyCandidates(menu2, day2 = tehranDate()) {
   const pool = interleave([interleave(drink), interleave(food)]);
   if (!pool.length) return output;
   const dayNumber = Math.floor(Date.parse(day2 + "T00:00:00Z") / 864e5);
-  const first2 = (dayNumber % pool.length + pool.length) % pool.length;
+  const first = (dayNumber % pool.length + pool.length) % pool.length;
   const manualIds = new Set(output.map(({ item }) => item.id));
-  const ordered = [...pool.slice(first2), ...pool.slice(0, first2)];
+  const ordered = [...pool.slice(first), ...pool.slice(0, first)];
   return output.concat(ordered.filter(({ item }) => !manualIds.has(item.id)).map((entry) => ({
     ...entry,
     text: feature.itemId ? "" : feature.text,
@@ -37286,7 +37283,7 @@ function fallbackOpening(c, delivery) {
   const desktop = "/assets/heroes/opening.webp";
   const mobile = "/assets/heroes/opening-mobile.webp";
   return `<section class="opening" aria-labelledby="opening-title">
-    <picture class="opening-picture">${delivery ? "" : `<source media="(max-width: 640px)" srcset="${mobile}">`}<img ${previewImage(desktop, delivery, void 0, mobile, true)} alt="" width="1360" height="960" fetchpriority="high"></picture>
+    <picture class="opening-picture"><source media="(max-width: 640px)" srcset="${delivery?.tiers?.[mobile]?.[1] ?? mobile}"><img ${imageSource(desktop, delivery, "100vw")} alt="" width="1360" height="960" fetchpriority="high"></picture>
     <div class="opening-shade" aria-hidden="true"></div>
     <div class="page-width opening-inner">
       <div class="opening-copy">
@@ -37314,7 +37311,7 @@ function filmMarkup(c, hasCampaign, delivery) {
         </div>
       </div>
       <div class="closing-stage" data-rose-photo>
-        <img ${previewImage(poster, delivery)}${fallbackImages([["/assets/heroes/rose-closing-poster.webp", "\u067E\u0648\u0633\u062A\u0631 \u0641\u06CC\u0644\u0645 \u0631\u0632"]])} alt="" width="1280" height="720" loading="lazy" decoding="async" fetchpriority="low">
+        <img ${imageSource(poster, delivery, "(max-width: 700px) 95vw, 760px")}${fallbackImages([[poster, "\u067E\u0648\u0633\u062A\u0631 \u0641\u06CC\u0644\u0645 \u0631\u0632"], ["/assets/heroes/rose-closing-poster.webp", "\u067E\u0648\u0633\u062A\u0631 \u0641\u06CC\u0644\u0645 \u0631\u0632"]])} alt="" width="1280" height="720" loading="lazy" decoding="async" fetchpriority="low">
         <video id="rose-story" muted playsinline preload="none" data-desktop="${desktop}" data-mobile="${mobile}" aria-hidden="true"></video>
       </div>
     </div>
@@ -37327,20 +37324,19 @@ function renderPage(html, menu2, {
   stale = false,
   recover = true,
   calendar: calendar2 = false,
-  mirror = false,
-  inlineImages
+  mirror = false
 } = {}) {
   const c = menu2.content;
   const [opening] = menu2.categories;
   const entries = campaignItems(menu2);
-  const delivery = menu2.mediaTiers && { tiers: menu2.mediaTiers, inline: inlineImages };
+  const delivery = menu2.mediaTiers && { tiers: menu2.mediaTiers };
   const canonical = /^https:\/\//i.test(menu2.brand.siteUrl ?? "") ? `<link rel="canonical" href="${escapeText(menu2.brand.siteUrl)}">` : "";
   const robots = preview || hasUnconfirmedPrices(menu2) ? '<meta name="robots" content="noindex, nofollow">' : "";
   const social = /^https:\/\//i.test(c.socialUrl) ? `<a class="footer-social" href="${escapeText(c.socialUrl)}" target="_blank" rel="noopener noreferrer">\u0634\u0628\u06A9\u0647\u0654 \u0627\u062C\u062A\u0645\u0627\u0639\u06CC \u0631\u0632 \u2197</a>` : "";
   const clientMenu = {
     pricing: menu2.pricing,
     slides: menu2.slides,
-    ...delivery && { mediaTiers: menu2.mediaTiers, mediaPreviewPacks: menu2.mediaPreviewPacks, mediaHeroPreviews: menu2.mediaHeroPreviews },
+    ...delivery && { mediaTiers: menu2.mediaTiers },
     categories: menu2.categories.map((category) => ({
       ...category,
       items: category.items.map(({ updatedAt, dailyText, dailyExcluded, ...item }) => item)
@@ -37520,11 +37516,10 @@ var imagePath = /^\/assets\/(?:products|heroes|brand|ingredients)\/[a-z0-9-]+\.(
 var digest = (buffer) => createHash2("sha256").update(buffer).digest("hex");
 async function createImageTiers(root, menu2) {
   const references = /* @__PURE__ */ new Map();
-  const request = (path, role, inline3 = false, source2 = path) => {
+  const request = (path, role, source2 = path) => {
     if (!path || !imagePath.test(path)) return;
-    const info = references.get(path) ?? { roles: /* @__PURE__ */ new Set(), inline: false, source: path };
+    const info = references.get(path) ?? { roles: /* @__PURE__ */ new Set(), source: path };
     info.roles.add(role);
-    info.inline ||= inline3;
     if (source2 !== path && imagePath.test(source2)) info.source = source2;
     references.set(path, info);
   };
@@ -37535,31 +37530,30 @@ async function createImageTiers(root, menu2) {
     const fallback = slide.posterImage || art2.detail || art2.card;
     const desktop = slide.desktopImage || variants.at(-1)?.url || slide.mobileImage || fallback;
     const master = !slide.desktopImage && variants.length ? campaignArt(item).variants.master.url : desktop;
-    request(desktop, "hero", true, master);
-    request(slide.mobileImage, "hero", true);
+    request(desktop, "hero", master);
+    request(slide.mobileImage, "hero");
     request(fallback, "source");
     request(slide.ingredientImage, "source");
     for (const variant of variants) request(variant.url, "source");
   }
-  for (const path of ["/assets/heroes/opening.webp", "/assets/heroes/opening-mobile.webp"]) request(path, "hero", !slides.length);
+  for (const path of ["/assets/heroes/opening.webp", "/assets/heroes/opening-mobile.webp"]) request(path, "hero");
   request(menu2.content.closingPoster || "/assets/heroes/rose-closing-poster.webp", "poster");
   request(menu2.feature.image, "daily");
   for (const setting of menu2.feature.schedule ?? []) request(setting.image, "daily");
   for (const category of menu2.categories) {
-    request(categoryPoster(category), "category", true);
+    request(categoryPoster(category), "category");
     request(`/assets/products/${category.poster}`, "source");
     for (const item of category.items) {
       const art2 = imageSet(item);
       const original2 = campaignArt(item)?.variants.master.url;
-      request(art2.card, "card", true, original2 || art2.card);
-      request(art2.detail, "detail", false, !item.detailImage && original2 || art2.detail);
+      request(art2.card, "card", original2 || art2.card);
+      request(art2.detail, "detail", !item.detailImage && original2 || art2.detail);
       for (const path of [art2.full, art2.retina, art2.thumbnail, item.conceptImage && `/assets/products/${item.conceptImage}`]) request(path, "source");
     }
   }
   request("/assets/brand/rose-mark.webp", "source");
   const manifest2 = {};
   const tiers2 = {};
-  const inline2 = {};
   const jobs = [...references];
   let next = 0;
   async function asset(path, bytes) {
@@ -37580,7 +37574,7 @@ async function createImageTiers(root, menu2) {
   }
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (next < jobs.length) {
-      const [path, { roles, inline: shouldInline, source: source2 }] = jobs[next++];
+      const [path, { roles, source: source2 }] = jobs[next++];
       const bytes = await readFile(join2(root, path.slice(1)));
       const indexed = await asset(path, bytes);
       if (roles.size === 1 && roles.has("source")) continue;
@@ -37588,22 +37582,12 @@ async function createImageTiers(root, menu2) {
         failOn: "error",
         limitInputPixels: 32e6
       });
-      const { width, height, hasAlpha } = await sourceImage.metadata();
+      const { width, height } = await sourceImage.metadata();
       const folder = path.split("/")[2];
       const hero = roles.has("hero");
       const preview = sourceImage.clone().autoOrient().resize({ width: 300, height: 300, fit: "inside", withoutEnlargement: true });
       const small = await preview.webp({ quality: 72, alphaQuality: 80, smartSubsample: true }).toBuffer();
       const thumb = await derivative(folder, "preview", small);
-      if (shouldInline) {
-        const format = hasAlpha ? "webp" : "jpeg";
-        const tiny = await sourceImage.clone().autoOrient().resize({
-          width: hero ? 170 : 110,
-          height: hero ? 170 : 110,
-          fit: "inside",
-          withoutEnlargement: true
-        }).toFormat(format, { quality: hero ? 50 : 44 }).toBuffer();
-        inline2[path] = `data:image/${format};base64,${tiny.toString("base64")}`;
-      }
       const max = Math.max(width, height);
       const largest2 = Math.min(max, hero ? 1920 : 1080);
       const medium = hero ? 1080 : 720;
@@ -37618,8 +37602,7 @@ async function createImageTiers(root, menu2) {
     }
   }));
   const order = (object) => Object.fromEntries(Object.entries(object).sort(([a], [b]) => a.localeCompare(b)));
-  const heroInline2 = Object.fromEntries(Object.entries(inline2).filter(([path]) => references.get(path).roles.has("hero")));
-  return { tiers: order(tiers2), inline: inline2, heroInline: order(heroInline2), manifest: order(manifest2) };
+  return { tiers: order(tiers2), manifest: order(manifest2) };
 }
 
 // scripts/diagnostics/build.mjs
@@ -37680,12 +37663,12 @@ async function buildDiagnostics(root, source2) {
   const script = `const roseDiagnostic = ${JSON.stringify({ ...proof, build }).replaceAll("<", "\\u003c")};
 ${client}`;
   const style = template2.match(/<style>([\s\S]*?)<\/style>/)?.[1];
-  const inline2 = (text) => text.replace(/\r\n?/g, "\n");
+  const inline = (text) => text.replace(/\r\n?/g, "\n");
   assert3(style && !/<\/script/i.test(script));
   const slots = {
     BUILD: build,
-    SCRIPT_HASH: hash(inline2(script), "base64"),
-    STYLE_HASH: hash(inline2(style), "base64"),
+    SCRIPT_HASH: hash(inline(script), "base64"),
+    STYLE_HASH: hash(inline(style), "base64"),
     EMBEDDED: embedded,
     NATIVE_URI: nativePath,
     SMALL_URI: photos.small.path,
@@ -37694,7 +37677,7 @@ ${client}`;
     FULL_URI: photos.full.path,
     SCRIPT: script
   };
-  const html = inline2(template2.replace(/%%([A-Z_]+)%%/g, (_, key) => slots[key]));
+  const html = inline(template2.replace(/%%([A-Z_]+)%%/g, (_, key) => slots[key]));
   assert3(Buffer.byteLength(html) < 24e4);
   await Promise.all([
     writeFile3(join3(root, "diagnostics.html"), html),
@@ -37723,6 +37706,7 @@ assert4.match(name, /^public-mirror-[a-z0-9-]+$/);
 var release = resolve("qa/production", name);
 var temporary = release + "-" + randomUUID().slice(0, 8);
 var source = "https://rose-menu.pages.dev";
+var mediaEngine = 5;
 var options = process.argv.slice(3);
 var option = (key) => options.find((value) => value.startsWith(key + "="))?.slice(key.length + 1);
 var checkpoint = option("--checkpoint");
@@ -37758,7 +37742,7 @@ if (previous) {
   const last = JSON.parse(await readFile3(join4(previous, "release.json"), "utf8"));
   assert4(Number.isSafeInteger(last.revision) && revision >= last.revision, "Refusing an older menu revision.");
   if (/^[1-9][0-9]*-[a-f0-9]{12}$/.test(last.version)) previousVersion = last.version;
-  if (options.includes("--refresh-if-needed") && last.mediaEngine === 4 && mirrorFreshness(last) === "current" && last.revision === revision && last.sourceSha256 === sourceSha256 && savedAt - last.verifiedAt < 24 * 36e5) {
+  if (options.includes("--refresh-if-needed") && last.mediaEngine === mediaEngine && mirrorFreshness(last) === "current" && last.revision === revision && last.sourceSha256 === sourceSha256 && savedAt - last.verifiedAt < 24 * 36e5) {
     console.log(JSON.stringify({ revision, status: "already-verified" }));
     process.exit(0);
   }
@@ -37780,26 +37764,8 @@ var mediaFetch = mediaFolder ? async (url) => {
 } : fetch;
 var downloaded = await collectMedia(published, source, temporary, mediaFetch, allowFallback);
 var menu = bundledMenu(published, downloaded.stored);
-var { tiers, inline, heroInline, manifest } = await createImageTiers(temporary, menu);
+var { tiers, manifest } = await createImageTiers(temporary, menu);
 menu.mediaTiers = tiers;
-menu.mediaHeroPreviews = heroInline;
-menu.mediaPreviewPacks = {};
-var [first] = menu.categories;
-var openingImages = /* @__PURE__ */ new Set([categoryPoster(first), ...first.items.slice(0, 8).map((item) => imageSet(item).card)]);
-var categoryImages = /* @__PURE__ */ new Set();
-for (const category of menu.categories) {
-  const selected = [categoryPoster(category), ...category.items.map((item) => imageSet(item).card)];
-  for (const path2 of selected) categoryImages.add(path2);
-  const pack = JSON.stringify(Object.fromEntries(selected.filter((path2) => inline[path2]).map((path2) => [path2, inline[path2]])));
-  assert4(Buffer.byteLength(pack) <= 60 * 1024, `Category preview pack is too large: ${category.id}`);
-  const path = `/assets/rose-previews-${digest2(pack).slice(0, 24)}.json`;
-  await writeFile4(join4(temporary, path.slice(1)), pack);
-  menu.mediaPreviewPacks[category.id] = path;
-}
-var initialInline = {
-  ...Object.fromEntries(Object.entries(inline).filter(([path]) => !categoryImages.has(path) || openingImages.has(path))),
-  ...heroInline
-};
 var requiredAssets = new Set(JSON.stringify(menu).match(/\/assets\/[A-Za-z0-9._/-]+/g));
 for (const path of requiredAssets) {
   assert4(!path.split("/").includes("..") && (await stat(join4(temporary, path.slice(1)))).isFile(), "Missing public asset " + path);
@@ -37823,7 +37789,7 @@ var calendarName = `mirror-day-${digest2(calendarJS).slice(0, 12)}.js`;
 await writeFile4(join4(temporary, "assets", calendarName), calendarJS);
 var day = tehranDate();
 var head = `<link data-rose-release-menu="${revision}" data-sha256="${hash2}" rel="alternate" type="application/json" href="${target}"><meta name="rose-mirror-day" content="${day}"><script src="/assets/${calendarName}" defer></script>`;
-var page = renderPage(template, menu, { revision, mirror: true, calendar: true, inlineImages: initialInline }).replace("</head>", head + "</head>");
+var page = renderPage(template, menu, { revision, mirror: true, calendar: true }).replace("</head>", head + "</head>");
 assert4(page.includes('id="rose-menu-data"') && page.includes("menu-stale-notice"));
 var meta = {
   revision,
@@ -37838,7 +37804,7 @@ var meta = {
   syncStatus: mediaSubstituted === 0 ? "verified" : "failed",
   mediaLocalized: downloaded.stored.size,
   mediaSubstituted,
-  mediaEngine: 4,
+  mediaEngine,
   imageManifest: `/releases/${version}/images.json`,
   imageManifestSha256: digest2(JSON.stringify(manifest)),
   imageAssets: Object.keys(manifest).length
