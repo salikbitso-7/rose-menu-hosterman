@@ -1,20 +1,20 @@
 {
   "revision": 10,
-  "savedAt": 1798152689916,
-  "version": "10-5662fab4ece8",
+  "savedAt": 1798243125239,
+  "version": "10-67e4bc1a8e5f",
   "categories": 17,
   "products": 149,
-  "sha256": "5662fab4ece8b9fa79d4884186c4f6ff367a95a773dc89e3d0b08e6d1f374a4e",
+  "sha256": "67e4bc1a8e5fd61fa877632d5aff915422457e9bcc7b148b6d5f7d00d28f7a29",
   "sourceSha256": "47e3da558414cb6a6301a0a65050dcd7c473ec6c1b2c9115867c936ca484c47a",
-  "verifiedAt": 1798152689916,
-  "validUntil": 1798411889916,
+  "verifiedAt": 1798243125239,
+  "validUntil": 1798502325239,
   "syncStatus": "verified",
   "mediaLocalized": 3,
   "mediaSubstituted": 0,
   "mediaEngine": 5,
   "mobileMenu": "/mobile/",
-  "imageManifest": "/releases/10-5662fab4ece8/images.json",
+  "imageManifest": "/releases/10-67e4bc1a8e5f/images.json",
   "imageManifestSha256": "e1424311164264cdbfb734bca464bc7ec2202724da3899064a7825f88e58c423",
   "imageAssets": 903,
-  "githubRunId": "51681450081"
+  "githubRunId": "51867557851"
 }
